@@ -106,7 +106,13 @@ address.
 Get the results of all assessors. `cells` holds the combined outcome of each
 FAIR principle and the outcome per assessor. `results` holds each assessor's
 scores, including each test's explanation and any practical guidance returned
-by the configured FAIR Champion algorithm:
+by the configured FAIR Champion algorithm.
+
+Each result's `score_method` states how its `scores` were calculated. With
+`assessor`, they are the assessor's own percentages; F-UJI weights each metric
+by its points, so they match the public F-UJI service. With `cell_average`, the
+proxy counts each cell as pass 100, partial 50 or fail 0 and averages the cells
+per principle; `scored` gives the number of cells counted.
 ```bash
 curl --location 'localhost:8080/api/v1/assessments/9268ba45-241b-47d5-8e8d-d32180eccc5b/results'
 ```

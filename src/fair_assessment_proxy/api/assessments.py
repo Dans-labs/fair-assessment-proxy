@@ -22,6 +22,7 @@ from fair_assessment_proxy.plugins.fair_champion import (
     guidance_for as champion_guidance,
 )
 from fair_assessment_proxy.plugins.fuji import guidance_for as fuji_guidance
+from fair_assessment_proxy.plugins.fuji import score_percentages
 from fair_assessment_proxy.reporting import (
     CELLS,
     cells_for,
@@ -532,6 +533,10 @@ def guidance_for(assessor, raw):
     return []
 
 
+def assessor_scores(assessor, raw):
+    return score_percentages(raw) if assessor == "fuji" else None
+
+
 @router.get("/{assessment_id}/results", tags=["Assessments"])
 async def get_results(assessment_id: str):
     async with AsyncSessionLocal() as db:
@@ -573,6 +578,9 @@ async def get_results(assessment_id: str):
                     guidance=guidance_for(
                         row.assessor, raw_by_assessor.get(row.assessor)
                     ),
+                    assessor_scores=assessor_scores(
+                        row.assessor, raw_by_assessor.get(row.assessor)
+                    ),
                 )
                 for row in rows
             ],
@@ -612,6 +620,7 @@ async def get_result_for_assessor(assessment_id: str, assessor: str):
             row,
             raw_payload,
             guidance=guidance_for(assessor, raw_payload),
+            assessor_scores=assessor_scores(assessor, raw_payload),
         )
 
 
