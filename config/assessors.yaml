@@ -3,7 +3,7 @@ assessors:
     enabled: true
     class: "fair_assessment_proxy.plugins.fuji.FujiAssessor"
     name: "F-UJI"
-    version: "3.5.0"
+    version: "4.0.1"
     base_url: "http://fuji:1071/fuji/api/v1"
 
     cached_mode:
