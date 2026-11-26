@@ -68,7 +68,11 @@ services:
       - fair-net
 
   fuji:
-    image: ghcr.io/pangaea-data-publisher/fuji:${FUJI_VERSION:-3.5.0}
+    build:
+      context: ./fuji-config
+      args:
+        FUJI_VERSION: ${FUJI_VERSION:-4.0.1}
+    image: fair-assessment-proxy-fuji:${FUJI_VERSION:-4.0.1}
     container_name: fuji
     # ports:
     #   - "1071:1071"
