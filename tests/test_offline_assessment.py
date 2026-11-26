@@ -83,6 +83,7 @@ class AssessMetadataTest(TestCase):
                 "error",
                 "cells",
                 "scores",
+                "score_method",
                 "scored",
                 "derived",
                 "unmapped",

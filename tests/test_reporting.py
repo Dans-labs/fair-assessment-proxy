@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest import TestCase
 
+from fair_assessment_proxy.plugins.fuji import score_percentages
 from fair_assessment_proxy.reporting import CELLS, combine, serialize_result
 
 
@@ -20,8 +21,37 @@ class ReportingTest(TestCase):
         self.assertEqual("indeterminate", result["cells"]["r1_3"])
         self.assertEqual(87.5, result["scores"]["f"])
         self.assertEqual(2, result["scored"]["r"])
+        self.assertEqual("cell_average", result["score_method"])
         self.assertEqual(["a1", "r1"], result["derived"])
         self.assertEqual([], result.get("guidance"))
+
+    def test_uses_fuji_percentages_as_fuji_scores(self):
+        row = SimpleNamespace(
+            assessor="fuji",
+            assessor_version="4.0.1",
+            **dict.fromkeys(CELLS, "partial"),
+        )
+        raw = {
+            "summary": {
+                "score_percent": {
+                    "F": 42.86,
+                    "A": 42.86,
+                    "I": 33.33,
+                    "R": 50.0,
+                    "FAIR": 42.31,
+                }
+            }
+        }
+
+        result = serialize_result(row, assessor_scores=score_percentages(raw))
+
+        self.assertEqual(
+            {"f": 42.86, "a": 42.86, "i": 33.33, "r": 50.0, "overall": 42.31},
+            result["scores"],
+        )
+        self.assertEqual("assessor", result["score_method"])
+        self.assertIsNone(result["scored"])
+        self.assertIsNone(score_percentages({}))
 
     def test_combines_measured_outcomes(self):
         self.assertEqual("pass", combine(["pass", "indeterminate"]))

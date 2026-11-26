@@ -41,6 +41,20 @@ def outcome_of(result):
     return "pass" if earned >= total else "partial"
 
 
+def score_percentages(raw):
+    """Return F-UJI's own percentages, which weight each metric by its points."""
+    percent = (raw or {}).get("summary", {}).get("score_percent")
+    if not percent:
+        return None
+    return {
+        "f": percent.get("F"),
+        "a": percent.get("A"),
+        "i": percent.get("I"),
+        "r": percent.get("R"),
+        "overall": percent.get("FAIR"),
+    }
+
+
 def guidance_for(raw):
     entries = []
 
