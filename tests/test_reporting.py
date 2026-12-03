@@ -50,7 +50,9 @@ class ReportingTest(TestCase):
             result["scores"],
         )
         self.assertEqual("assessor", result["score_method"])
-        self.assertIsNone(result["scored"])
+        self.assertEqual(
+            {"f": 4, "a": 4, "i": 3, "r": 4, "overall": 15}, result["scored"]
+        )
         self.assertIsNone(score_percentages({}))
 
     def test_combines_measured_outcomes(self):

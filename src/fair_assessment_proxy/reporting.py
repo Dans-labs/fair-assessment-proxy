@@ -113,11 +113,10 @@ def serialize_guidance(entry):
 def serialize_result(row, raw=_RAW_MISSING, *, guidance=None, assessor_scores=None):
     cells = cells_for(row)
     derived = derived_for(row)
+    scores, scored = scores_for(cells, derived)
+    score_method = "cell_average"
     if assessor_scores:
-        scores, scored, score_method = assessor_scores, None, "assessor"
-    else:
-        scores, scored = scores_for(cells, derived)
-        score_method = "cell_average"
+        scores, score_method = assessor_scores, "assessor"
     result = {
         "assessor": row.assessor,
         "status": "completed",
