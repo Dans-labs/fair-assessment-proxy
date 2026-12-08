@@ -79,6 +79,7 @@ class AssessMetadataTest(TestCase):
                 "assessor",
                 "status",
                 "assessor_version",
+                "assessed_at",
                 "profile_ref",
                 "error",
                 "cells",

@@ -121,6 +121,7 @@ def serialize_result(row, raw=_RAW_MISSING, *, guidance=None, assessor_scores=No
         "assessor": row.assessor,
         "status": "completed",
         "assessor_version": row.assessor_version,
+        "assessed_at": row.timestamp,
         "profile_ref": None,
         "error": None,
         "cells": cells,

@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -7,6 +8,9 @@ from fastapi import HTTPException
 
 from fair_assessment_proxy.api import assessments
 from fair_assessment_proxy.reporting import CELLS
+
+CREATED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+ASSESSED_AT = datetime(2026, 12, 1, 9, 5, tzinfo=timezone.utc)
 
 
 class ScalarResult:
@@ -47,10 +51,13 @@ class ResultEndpointTest(IsolatedAsyncioTestCase):
             id="id",
             pid="10/example",
             status="completed",
+            created_at=CREATED_AT,
+            completed_at=ASSESSED_AT,
         )
         self.row = SimpleNamespace(
             assessor="fuji",
             assessor_version="3.5.1",
+            timestamp=ASSESSED_AT,
             **dict.fromkeys(CELLS, "pass"),
         )
         self.raw_row = SimpleNamespace(
@@ -73,6 +80,7 @@ class ResultEndpointTest(IsolatedAsyncioTestCase):
         champion = SimpleNamespace(
             assessor="fair_champion",
             assessor_version="0.5.8",
+            timestamp=ASSESSED_AT,
             **dict.fromkeys(CELLS, "pass"),
         )
         champion_raw = SimpleNamespace(
@@ -91,7 +99,10 @@ class ResultEndpointTest(IsolatedAsyncioTestCase):
         with patch.object(assessments, "AsyncSessionLocal", return_value=session):
             response = await assessments.get_results("id")
 
+        self.assertEqual(CREATED_AT, response["created_at"])
+        self.assertEqual(ASSESSED_AT, response["completed_at"])
         self.assertEqual("fuji", response["results"][0]["assessor"])
+        self.assertEqual(ASSESSED_AT, response["results"][0]["assessed_at"])
         self.assertEqual(100.0, response["results"][0]["scores"]["overall"])
         self.assertEqual(
             [
@@ -148,6 +159,7 @@ class ResultEndpointTest(IsolatedAsyncioTestCase):
         champion = SimpleNamespace(
             assessor="fair_champion",
             assessor_version="0.5.8",
+            timestamp=ASSESSED_AT,
             **{**dict.fromkeys(CELLS, "pass"), "f1": "fail"},
         )
         session = FakeSession(self.assessment, [[self.row, champion], []])
