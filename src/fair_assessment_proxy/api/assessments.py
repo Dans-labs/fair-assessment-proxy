@@ -80,6 +80,7 @@ async def store_assessment_result(
     version: str,
     raw: dict,
     normalised: dict,
+    timestamp: datetime | None = None,
 ):
     async with AsyncSessionLocal() as db:
         raw_record = RawAssessment(
@@ -117,6 +118,8 @@ async def store_assessment_result(
             r1_2=normalised["r1_2"],
             r1_3=normalised["r1_3"],
         )
+        if timestamp is not None:
+            raw_record.timestamp = harmonized_record.timestamp = timestamp
 
         db.add(raw_record)
         db.add(harmonized_record)
@@ -189,6 +192,7 @@ async def get_assessment_result(
 
         return {
             "raw": raw_record.raw,
+            "timestamp": h.timestamp,
             "normalised": {
                 "assessor": assessor_id,
                 "assessor_version": h.assessor_version,
@@ -257,6 +261,7 @@ async def run_assessment(assessment_id: str):
                         version=normalised["assessor_version"],
                         raw=stored_result["raw"],
                         normalised=normalised,
+                        timestamp=stored_result["timestamp"],
                     )
                     return {
                         "assessor": assessor_id,

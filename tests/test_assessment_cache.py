@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -62,8 +63,10 @@ class AssessmentCacheTest(IsolatedAsyncioTestCase):
         )
         cached_cells = dict.fromkeys(CELLS, "pass")
         cached_cells.update({"a": "partial", "a1": "fail"})
+        assessed_at = datetime(2026, 11, 1, tzinfo=timezone.utc)
         cached_result = SimpleNamespace(
             assessor_version="3.5.1",
+            timestamp=assessed_at,
             f="pass",
             i="pass",
             r="pass",
@@ -89,9 +92,11 @@ class AssessmentCacheTest(IsolatedAsyncioTestCase):
         self.assertEqual(1, len(raw_rows))
         self.assertEqual("new-assessment", raw_rows[0].assessment_id)
         self.assertEqual({"source": "cached F-UJI response"}, raw_rows[0].raw)
+        self.assertEqual(assessed_at, raw_rows[0].timestamp)
         self.assertEqual(1, len(result_rows))
         self.assertEqual("new-assessment", result_rows[0].assessment_id)
         self.assertEqual("3.5.1", result_rows[0].assessor_version)
         self.assertEqual("partial", result_rows[0].a)
         self.assertEqual("fail", result_rows[0].a1)
+        self.assertEqual(assessed_at, result_rows[0].timestamp)
         self.assertEqual("completed", assessment.status)
