@@ -562,6 +562,8 @@ async def get_results(assessment_id: str):
             "id": assessment.id,
             "pid": assessment.pid,
             "status": assessment.status,
+            "created_at": assessment.created_at,
+            "completed_at": assessment.completed_at,
             "cells": [
                 {
                     "cell": cell,

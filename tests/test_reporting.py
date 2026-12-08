@@ -13,6 +13,7 @@ class ReportingTest(TestCase):
         row = SimpleNamespace(
             assessor="fair_champion",
             assessor_version="0.5.8",
+            timestamp=None,
             **values,
         )
 
@@ -29,6 +30,7 @@ class ReportingTest(TestCase):
         row = SimpleNamespace(
             assessor="fuji",
             assessor_version="4.0.1",
+            timestamp=None,
             **dict.fromkeys(CELLS, "partial"),
         )
         raw = {
@@ -77,6 +79,7 @@ class ReportingTest(TestCase):
         row = SimpleNamespace(
             assessor="fair_champion",
             assessor_version="0.5.8",
+            timestamp=None,
             **values,
         )
 
@@ -88,7 +91,9 @@ class ReportingTest(TestCase):
     def test_keeps_parent_cells_that_fuji_measures(self):
         values = dict.fromkeys(CELLS, "indeterminate")
         values.update({"a1": "fail", "a1_1": "pass", "r1": "partial", "r1_1": "fail"})
-        row = SimpleNamespace(assessor="fuji", assessor_version="3.5.1", **values)
+        row = SimpleNamespace(
+            assessor="fuji", assessor_version="3.5.1", timestamp=None, **values
+        )
 
         result = serialize_result(row)
 

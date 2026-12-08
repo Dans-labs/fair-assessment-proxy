@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
@@ -90,6 +91,7 @@ def assess_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
     row = SimpleNamespace(
         assessor="offline",
         assessor_version=result.profile.version,
+        timestamp=datetime.now(timezone.utc),
         **cells_from_metrics(result.metrics),
     )
     return {
