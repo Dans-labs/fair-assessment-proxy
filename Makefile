@@ -1,64 +1,113 @@
-export PYTHONPATH := $(PWD)/src:$(PYTHONPATH)
-PORT ?= 8080
+.DEFAULT_GOAL := help
+
+export PYTHONPATH := $(CURDIR)/src$(if $(PYTHONPATH),:$(PYTHONPATH))
+
+PORT      ?= 8080
 HOST_PORT ?= 8080
-ORG_NAME := dans-labs
+DB        ?= fairdb
+DB_USER   ?= fairma
+
+ORG_NAME   := dans-labs
 IMAGE_NAME := $(ORG_NAME)/fair-assessment-proxy
-VERSION = $(shell grep '^version' pyproject.toml | head -1 | cut -d '"' -f2)
-PLATFORMS := linux/amd64,linux/arm64
+REGISTRY   := ghcr.io
+IMAGE      := $(REGISTRY)/$(IMAGE_NAME)
 
-.PHONY: run sync force-sync install git-tag git-push-tag docker-login docker-check-login docker-build docker-push docker-release print-version bump run-local
-run:
-	./update_env_file_with_assessor_versions.py
-	docker compose up --build -d
+VERSION    = $(shell awk -F '"' '/^version[[:space:]]*=/ {print $$2; exit}' pyproject.toml)
+PLATFORMS  ?= linux/amd64,linux/arm64
+DEV_PLATFORM ?= linux/amd64
 
-run-local: sync
-	uvicorn src.main:app --host 0.0.0.0 --port $(PORT) --reload
+COMPOSE := docker compose
 
-install:
-	mkdir -p cache
-	uv sync --frozen --no-cache
+.PHONY: help print-version \
+        up down restart build rebuild fresh logs postgres-shell \
+        bump git-tag git-push-tag \
+        docker-login docker-check-login docker-build \
+        docker-build-dev docker-push docker-release docker-run \
+        release check-clean check-version
 
-.PHONY: re-install install
-re-install: clean
-	mkdir -p cache
-	uv sync
+# ----------------------------------------
+# General
+# ----------------------------------------
 
-.PHONY: clean
-clean:
-	rm -rf ./.venv
-	rm uv.lock 2> /dev/null || true
-	rm -rf ./cache
+help: ## Show available commands
+	@echo "FAIR Assessment Proxy"
+	@echo ""
+	@echo "Usage: make <command>"
+	@echo ""
+	@awk 'BEGIN {FS = ":.*## "}; \
+		/^[a-zA-Z0-9_-]+:.*## / { \
+			printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2 \
+		}' $(MAKEFILE_LIST)
 
-token:
-	uv run src/get_admin_token.py
-
-sync:
-	uv sync 
-
-force-sync:
-	rm uv.lock
-	uv sync --force-reinstall
-
-print-version:
+print-version: check-version ## Print the current project version
 	@echo "Version: $(VERSION)"
 
-bump:
-	git pull
+# ----------------------------------------
+# Docker Compose
+# ----------------------------------------
+
+up: ## Start all services in the background
+	$(COMPOSE) up -d
+
+down: ## Stop and remove all services
+	$(COMPOSE) down
+
+restart: ## Restart all services
+	$(COMPOSE) restart
+
+build: ## Build Docker Compose images
+	$(COMPOSE) build
+
+rebuild: ## Update assessor versions, rebuild images and recreate containers
+	./update_env_file_with_assessor_versions.py
+	$(COMPOSE) build --no-cache
+	$(COMPOSE) up -d --force-recreate
+
+fresh: ## Destroy volumes and rebuild the entire environment
+	@echo "WARNING: This will destroy all Docker Compose volumes and their data."
+	@printf "Type DELETE to confirm: "; \
+	read -r confirm; \
+	if [ "$$confirm" != "DELETE" ]; then \
+		echo "Operation cancelled."; \
+		exit 1; \
+	fi
+	./update_env_file_with_assessor_versions.py
+	$(COMPOSE) down -v --remove-orphans
+	$(COMPOSE) build --no-cache
+	$(COMPOSE) up -d --force-recreate
+
+logs: ## Follow logs from all services
+	$(COMPOSE) logs -f
+
+postgres-shell: ## Open an interactive PostgreSQL shell
+	$(COMPOSE) exec postgres \
+		psql -U "$(DB_USER)" -d "$(DB)"
+
+# ----------------------------------------
+# Version management and Git
+# ----------------------------------------
+
+bump: check-clean ## Bump the patch version, commit and push changes
+	git pull --ff-only
 	uv version --bump patch
 	uv lock
-	V=$$(grep '^version' pyproject.toml | head -1 | cut -d '"' -f2); \
-	git commit -am "Bump version to v$$V"
+	git add pyproject.toml uv.lock
+	@V=$$(awk -F '"' '/^version[[:space:]]*=/ {print $$2; exit}' pyproject.toml); \
+	git commit -m "Bump version to v$$V"
 	git push
 
-git-tag:
+git-tag: check-clean check-version ## Create an annotated Git release tag
 	@echo "Tagging version v$(VERSION)"
-	@git diff --quiet || (echo "ERROR: Working tree not clean"; exit 1)
-	@git tag -a v$(VERSION) -m "Release v$(VERSION)"
+	git tag -a "v$(VERSION)" -m "Release v$(VERSION)"
 
-git-push-tag:
-	@git push origin v$(VERSION)
+git-push-tag: check-version ## Push the current version tag to GitHub
+	git push origin "refs/tags/v$(VERSION)"
 
-docker-login:
+# ----------------------------------------
+# Docker registry authentication
+# ----------------------------------------
+
+docker-login: ## Authenticate with GitHub Container Registry
 	@if [ -z "$$GITHUB_TOKEN" ]; then \
 		echo "ERROR: GITHUB_TOKEN not set"; \
 		exit 1; \
@@ -67,52 +116,83 @@ docker-login:
 		echo "ERROR: GITHUB_USER not set"; \
 		exit 1; \
 	fi
-	@echo "Logging in to GHCR as $(GITHUB_USER)"
-	@echo $$GITHUB_TOKEN | docker login ghcr.io -u $(GITHUB_USER) --password-stdin
-
-docker-check-login:
-	@if docker system info >/dev/null 2>&1; then \
-		if grep -q '"ghcr.io"' $$HOME/.docker/config.json 2>/dev/null; then \
-			echo "Logged in to ghcr.io"; \
-		else \
-			echo "Not logged in to ghcr.io"; \
-			exit 1; \
-		fi \
-	else \
-		echo "Docker daemon not running"; \
+	@docker info >/dev/null 2>&1 || { \
+		echo "ERROR: Docker daemon not accessible"; \
 		exit 1; \
-	fi
+	}
+	@echo "Logging in to $(REGISTRY) as $$GITHUB_USER"
+	@printf '%s' "$$GITHUB_TOKEN" | \
+		docker login "$(REGISTRY)" \
+			-u "$$GITHUB_USER" \
+			--password-stdin
 
-# docker-build:
-# 	@echo "Building $(IMAGE_NAME):$(VERSION)"
-# 	uv lock
-# 	docker build --platform linux/amd64 -t ghcr.io/$(IMAGE_NAME):$(VERSION) .
-# 	docker tag ghcr.io/$(IMAGE_NAME):$(VERSION) ghcr.io/$(IMAGE_NAME):latest
+docker-check-login: docker-login ## Verify GHCR credentials by authenticating
+	@echo "Successfully authenticated with $(REGISTRY)"
 
-docker-build:
-	@echo "Building $(IMAGE_NAME):$(VERSION)"
-	uv lock
+# ----------------------------------------
+# Docker images
+# ----------------------------------------
+
+docker-build: check-version ## Build and publish multi-platform Docker images
+	@echo "Building $(IMAGE):$(VERSION)"
+	uv lock --check
 	docker buildx build \
-		--platform $(PLATFORMS) \
-		-t ghcr.io/$(IMAGE_NAME):$(VERSION) \
-		-t ghcr.io/$(IMAGE_NAME):latest \
+		--platform "$(PLATFORMS)" \
+		-t "$(IMAGE):$(VERSION)" \
+		-t "$(IMAGE):latest" \
 		--push \
 		.
 
-docker-build-dev:
-	@echo "Building $(IMAGE_NAME):$(VERSION)-dev"
-	docker build --platform linux/amd64 -t ghcr.io/$(IMAGE_NAME):$(VERSION)-dev .
+docker-build-dev: check-version ## Build a local development Docker image
+	@echo "Building $(IMAGE):$(VERSION)-dev"
+	docker build \
+		--platform "$(DEV_PLATFORM)" \
+		-t "$(IMAGE):$(VERSION)-dev" \
+		.
 
-docker-push: docker-build
-	@echo "Pushing $(IMAGE_NAME):$(VERSION)"
-	docker push ghcr.io/$(IMAGE_NAME):$(VERSION)
-	docker push ghcr.io/$(IMAGE_NAME):latest
+docker-push: docker-build ## Build and push versioned and latest Docker images
+	@echo "Published $(IMAGE):$(VERSION)"
+	@echo "Published $(IMAGE):latest"
 
-docker-release: docker-build
-	@echo "Released $(IMAGE_NAME):$(VERSION)"
+docker-release: docker-push ## Publish a Docker release
+	@echo "Released $(IMAGE):$(VERSION)"
 
-docker-run:
-	docker run -e PORT=$(PORT) -p $(HOST_PORT):$(PORT)  -v ./config:/app/config ghcr.io/$(IMAGE_NAME):latest
+docker-run: ## Run the latest published Docker image locally
+	docker run \
+		-e PORT=$(PORT) \
+		-p $(HOST_PORT):$(PORT) \
+		-v "$(CURDIR)/config:/app/config" \
+		"$(IMAGE):latest"
 
-release: print-version docker-login docker-check-login git-tag git-push-tag docker-release
-	@echo "Released version $(VERSION) to GitHub"
+# ----------------------------------------
+# Release management
+# ----------------------------------------
+
+release: check-clean check-version ## Publish Docker images and create a GitHub release tag
+	@git show-ref --verify --quiet "refs/tags/v$(VERSION)" && { \
+		echo "ERROR: Tag v$(VERSION) already exists"; \
+		exit 1; \
+	} || test $$? -eq 1
+	$(MAKE) --no-print-directory print-version
+	$(MAKE) --no-print-directory docker-check-login
+	$(MAKE) --no-print-directory docker-release
+	$(MAKE) --no-print-directory git-tag
+	$(MAKE) --no-print-directory git-push-tag
+	@echo "Successfully released version $(VERSION)"
+
+# ----------------------------------------
+# Internal validation
+# ----------------------------------------
+
+check-clean:
+	@if [ -n "$$(git status --porcelain)" ]; then \
+		echo "ERROR: Working tree is not clean"; \
+		git status --short; \
+		exit 1; \
+	fi
+
+check-version:
+	@if [ -z "$(VERSION)" ]; then \
+		echo "ERROR: Could not determine version from pyproject.toml"; \
+		exit 1; \
+	fi
