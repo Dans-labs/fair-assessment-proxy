@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from fair_assessment_proxy.db import AsyncSessionLocal
 from fair_assessment_proxy.models import Assessment
 
-router = APIRouter(prefix="/report", tags=["Reports"])
+router = APIRouter()
 
 
 class AssessmentReport(BaseModel):
