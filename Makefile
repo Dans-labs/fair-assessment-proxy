@@ -1,11 +1,21 @@
 .DEFAULT_GOAL := help
 
+ENV_FILE ?= .env
+
+# Load environment variables if the file exists
+-include $(ENV_FILE)
+
+# Export variables to subprocesses
+export
+
 export PYTHONPATH := $(CURDIR)/src$(if $(PYTHONPATH),:$(PYTHONPATH))
 
-PORT      ?= 8080
-HOST_PORT ?= 8080
-DB        ?= fairdb
-DB_USER   ?= fairma
+PORT       ?= 8080
+HOST_PORT  ?= 8080
+DB      ?= $(or $(POSTGRES_DB),fairdb)
+DB_USER ?= $(or $(POSTGRES_USER),fairma)
+
+BACKUP_DIR ?= backups
 
 ORG_NAME   := dans-labs
 IMAGE_NAME := $(ORG_NAME)/fair-assessment-proxy
@@ -18,7 +28,6 @@ DEV_PLATFORM ?= linux/amd64
 
 COMPOSE := docker compose
 
-BACKUP_DIR ?= backups
 
 .PHONY: help print-version \
         up down restart build rebuild fresh logs postgres-shell \
