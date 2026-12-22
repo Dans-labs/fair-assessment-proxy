@@ -18,6 +18,8 @@ DEV_PLATFORM ?= linux/amd64
 
 COMPOSE := docker compose
 
+BACKUP_DIR ?= backups
+
 .PHONY: help print-version \
         up down restart build rebuild fresh logs postgres-shell \
         bump git-tag git-push-tag \
@@ -163,6 +165,23 @@ docker-run: ## Run the latest published Docker image locally
 		-p $(HOST_PORT):$(PORT) \
 		-v "$(CURDIR)/config:/app/config" \
 		"$(IMAGE):latest"
+
+# ----------------------------------------
+# Backups
+# ----------------------------------------
+
+backup-db: ## Create a timestamped PostgreSQL database backup
+	@set -eu; \
+	umask 077; \
+	mkdir -p "$(BACKUP_DIR)"; \
+	FILE="$(BACKUP_DIR)/$(DB)_$$(date -u +%Y%m%dT%H%M%SZ).dump"; \
+	TMP=$$(mktemp "$$FILE.tmp.XXXXXX"); \
+	trap 'rm -f "$$TMP"' EXIT; \
+	echo "Backing up database $(DB)..."; \
+	$(COMPOSE) exec -T postgres \
+		pg_dump -U "$(DB_USER)" -d "$(DB)" --format=custom > "$$TMP"; \
+	mv "$$TMP" "$$FILE"; \
+	echo "Backup saved: $$FILE"
 
 # ----------------------------------------
 # Release management
